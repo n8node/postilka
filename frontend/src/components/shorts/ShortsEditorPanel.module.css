@@ -1818,17 +1818,18 @@
 
 .inspectorPanel .settingSection {
   padding: 15px 14px 16px;
+  font-size: 13px;
 }
 
 .inspectorPanel .settingTitle strong {
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .inspectorPanel .settingTitle > span,
 .inspectorPanel .settingTitle output,
 .inspectorPanel .rangeLabel,
 .inspectorPanel .fieldLabel {
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .inspectorPanel .settingTitle > span,
@@ -1841,43 +1842,56 @@
 }
 
 .inspectorPanel .rangeLabel output {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
 }
 
 .inspectorPanel .ratioOptions button {
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .inspectorPanel .textAction {
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .inspectorPanel .cropKeyframesHeader {
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .inspectorPanel .cropKeyframesHeader strong {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .inspectorPanel .cropKeyframeSelect strong {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .inspectorPanel .cropKeyframeSelect small,
 .inspectorPanel .cropKeyframesHint,
 .inspectorPanel .cropSavingHint {
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .inspectorPanel .cropHint {
-  font-size: 10px;
+  font-size: 12px;
 }
 
-.inspectorPanel .captionPreset > span,
+.inspectorPanel .captionPreset {
+  min-height: 104px;
+  padding: 14px 8px 10px;
+}
+
+.inspectorPanel .captionPreset > span {
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-shadow: 0 1px 3px rgba(15, 23, 42, 0.9);
+}
+
 .inspectorPanel .captionPreset small {
-  font-size: 10px;
+  color: #5d687a;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .inspectorPanel .captionPreset small {
@@ -1886,12 +1900,22 @@
 
 .inspectorPanel .accordionButton > span,
 .inspectorPanel .brandingFields {
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .inspectorPanel .brandingFields input:not(.range):not([type="color"]),
 .inspectorPanel .positionOptions button {
-  font-size: 11px;
+  font-size: 13px;
+}
+
+.inspectorPanel .colorFields label,
+.inspectorPanel .audioClean,
+.inspectorPanel .audioClean p {
+  font-size: 13px;
+}
+
+.inspectorPanel .audioClean p {
+  line-height: 1.45;
 }
 
 .previewPanel:fullscreen {
