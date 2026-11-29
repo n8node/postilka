@@ -169,13 +169,30 @@ export function ShortsStudioPage() {
     setClipDrafts({});
     setClipSaving({});
     try {
+      // The URL-opening effect and the history-loading effect run in parallel
+      // on a fresh page load. Load the history here as well so a reopened
+      // project can always recover its current analysis job and start polling.
+      let availableHistory = history;
+      if (!availableHistory.length) {
+        try {
+          const historyResult = await listShortsSources();
+          if (requestId !== projectRequestRef.current) return;
+          availableHistory = historyResult.projects;
+          setHistory(historyResult.projects);
+          setSources(historyResult.sources);
+        } catch {
+          // The project response below is still useful when history is unavailable.
+        }
+      }
       const result = await getShortsProject(id);
       if (requestId !== projectRequestRef.current) return;
       setProject(result.project);
       setEditProjectId(result.project.is_edit_project ? result.project.id : "");
+      let analysisProject = result.project;
       if (result.project.is_edit_project && result.project.source_id) {
         const source = await getShortsSource(result.project.source_id);
         if (requestId !== projectRequestRef.current) return;
+        analysisProject = source.project;
         setAnalysisSource(source.project);
         setSourceClips(source.clips);
         setSourceEditProjects(source.edit_projects ?? []);
@@ -189,25 +206,25 @@ export function ShortsStudioPage() {
       setWatermark(result.project.settings?.watermark ?? "");
       setSafeZone(result.project.settings?.safe_zone ?? 70);
       setWordsPerBlock(result.project.settings?.subtitle_words_per_block ?? 6);
-      const historyJob = history.find((item) => item.project.id === id)?.job;
+      const historyJob = availableHistory.find((item) => item.project.id === id)?.job;
       // A montage can have completed rerender jobs in its history. They are not
       // the montage's current processing state and must not surface an old
       // render error when the editor is opened.
       const currentJob = result.project.is_edit_project && historyJob && !["queued", "running"].includes(historyJob.status)
         ? undefined
         : historyJob;
-      const projectJob = currentJob ?? (result.project.status === "completed" || result.project.status === "failed" || result.project.status === "analyzing"
-        ? { id: "project-status", project_id: id, job_type: "analyze", status: result.project.status === "completed" ? "succeeded" : result.project.status === "failed" ? "failed" : "running", current_step: result.project.status === "completed" ? "completed" : result.project.status === "failed" ? "failed" : (result.project.settings?.current_step ?? "loading_project"), progress: result.project.status === "completed" ? 100 : result.project.status === "failed" ? 0 : 0 }
+      const projectJob = currentJob ?? (analysisProject.status === "completed" || analysisProject.status === "failed" || analysisProject.status === "analyzing"
+        ? { id: "project-status", project_id: id, job_type: "analyze", status: analysisProject.status === "completed" ? "succeeded" : analysisProject.status === "failed" ? "failed" : "running", current_step: analysisProject.status === "completed" ? "completed" : analysisProject.status === "failed" ? "failed" : (analysisProject.settings?.current_step ?? "loading_project"), progress: analysisProject.status === "completed" ? 100 : analysisProject.status === "failed" ? 0 : 0 }
         : null);
       setJob(projectJob);
       const requestedStep = new URLSearchParams(window.location.search).get("step") as ShortsWizardStep | null;
       const validRequestedStep = requestedStep && ["projects", "creation", "processing", "clips", "editor", "export"].includes(requestedStep) ? requestedStep : null;
       const activeProcessing = projectJob && ["queued", "running"].includes(projectJob.status);
-      const completed = result.project.status === "completed" || analysisSource?.status === "completed";
+      const completed = result.project.status === "completed" || analysisProject.status === "completed";
       // Do not let an old ?step=processing URL mask a completed project after
       // the user returns to it later. Explicit editor/clips/export navigation
       // remains respected, while processing is derived from current state.
-      setActiveStep(activeProcessing ? "processing" : completed && validRequestedStep === "processing" ? "clips" : validRequestedStep ?? (completed && result.clips.length > 0 ? "clips" : result.project.status === "analyzing" ? "processing" : "creation"));
+      setActiveStep(activeProcessing ? "processing" : completed && validRequestedStep === "processing" ? "clips" : validRequestedStep ?? (completed && result.clips.length > 0 ? "clips" : analysisProject.status === "analyzing" ? "processing" : "creation"));
       window.history.replaceState(null, "", `/app/shorts?project=${encodeURIComponent(id)}`);
     } catch (error) {
       setJobMessage(error instanceof Error ? error.message : "Не удалось открыть проект");
