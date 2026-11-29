@@ -51,6 +51,8 @@ type Props = {
   clips: ShortsClip[];
   draftUrls: Record<string, string>;
   sourceUrl?: string;
+  audioUrl?: string;
+  audioStartSeconds?: number;
   initialSettings: ShortsEditorSettings;
   onSaveCrop?: (clipId: string, config: ShortsCropConfig) => Promise<void>;
   onSaveSettings: (settings: ShortsEditorSettings) => Promise<void>;
@@ -133,7 +135,7 @@ function SceneThumbnail({ src, className }: { src?: string; className: string })
   return <video className={className} src={src} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} />;
 }
 
-export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initialSettings, onSaveSettings, onSaveCrop, onReorder, onOpenClips, onDeleteClip, timedWords = [] }: Props) {
+export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, audioUrl, audioStartSeconds = 0, initialSettings, onSaveSettings, onSaveCrop, onReorder, onOpenClips, onDeleteClip, timedWords = [] }: Props) {
   // Keep the editor usable when an old API response or a transient failed
   // request contains no clips array. The API layer also normalizes this, but
   // this boundary protects the interactive editor from malformed runtime data.
@@ -278,11 +280,11 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
 
   useEffect(() => {
     let cancelled = false;
-    if (!previewUrl || !totalDuration) {
+    if (!audioUrl || !totalDuration) {
       setWaveform([]);
       return () => { cancelled = true; };
     }
-    const source = previewUrl;
+    const source = audioUrl;
 
     async function loadWaveform() {
       const AudioContextClass = window.AudioContext ?? (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -303,7 +305,8 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
             const timelineTime = timelineStart + ((sample + 0.5) / 4) * (timelineEnd - timelineStart);
             const segment = segments.find((item) => timelineTime >= item.start && timelineTime <= item.end) ?? segments.at(-1);
             if (!segment) continue;
-            const sourceTime = segment.clip.start_seconds + Math.max(0, Math.min(segment.duration, timelineTime - segment.start));
+            const sourceTime = segment.clip.start_seconds + Math.max(0, Math.min(segment.duration, timelineTime - segment.start)) - audioStartSeconds;
+            if (sourceTime < 0 || sourceTime >= buffer.duration) continue;
             const sourceIndex = Math.min(buffer.length - 1, Math.max(0, Math.floor(sourceTime * buffer.sampleRate)));
             const windowSize = Math.max(1, Math.floor(buffer.sampleRate * (timelineEnd - timelineStart) / 8));
             for (let offset = 0; offset < windowSize; offset += Math.max(1, Math.floor(windowSize / 10))) {
@@ -326,7 +329,7 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
 
     void loadWaveform();
     return () => { cancelled = true; };
-  }, [previewUrl, segments, totalDuration]);
+  }, [audioStartSeconds, audioUrl, segments, totalDuration]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
