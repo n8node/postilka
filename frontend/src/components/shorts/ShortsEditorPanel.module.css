@@ -1819,9 +1819,8 @@
 
 .audioClip i {
   display: block;
-  min-width: 1px;
-  max-width: 2px;
-  flex: 1;
+  min-width: 0;
+  flex: 1 1 0;
   border-radius: 1px;
   background: #4dae83;
   transition: height 0.18s ease;
