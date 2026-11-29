@@ -675,7 +675,7 @@ func (r *ShortsRepository) SetClipCropConfig(ctx context.Context, workspaceID, p
 }
 
 func (r *ShortsRepository) ListEditProjectJobs(ctx context.Context, workspaceID string) (map[string]*model.ShortsJob, error) {
-	rows, err := r.pool.Query(ctx, `SELECT DISTINCT ON(ep.id) j.id,j.source_id,j.edit_project_id,j.job_type,j.status,j.current_step,j.progress,j.attempts,j.available_at,COALESCE(j.last_error,''),j.created_at,j.updated_at
+	rows, err := r.pool.Query(ctx, `SELECT DISTINCT ON(ep.id) j.id,j.source_id,COALESCE(j.edit_project_id::text,''),j.job_type,j.status,j.current_step,j.progress,j.attempts,j.available_at,COALESCE(j.last_error,''),j.created_at,j.updated_at
 		FROM shorts_edit_projects ep
 		JOIN shorts_jobs j ON j.edit_project_id=ep.id OR (j.edit_project_id IS NULL AND j.source_id=ep.source_id AND j.job_type='analyze')
 		WHERE ep.workspace_id=$1
