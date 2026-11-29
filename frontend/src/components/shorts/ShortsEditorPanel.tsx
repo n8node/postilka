@@ -208,6 +208,23 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, wavef
     }
     return blocks;
   }, [timedWords, selectedClip, settings.wordsPerBlock]);
+  const transcriptBlocks = useMemo(() => {
+    const clipStart = selectedClip?.start_seconds ?? 0;
+    const clipEnd = selectedClip?.end_seconds ?? 0;
+    const words = timedWords.filter((word) => word.end > clipStart && word.start < clipEnd);
+    const blocks: ShortsTimedWord[][] = [];
+    const pauseThreshold = 0.65;
+    const maxBlockDuration = 28;
+    for (const word of words) {
+      const block = blocks.at(-1);
+      const previousWord = block?.at(-1);
+      const hasNaturalPause = previousWord && word.start - previousWord.end >= pauseThreshold;
+      const isTooLong = block && word.end - block[0].start >= maxBlockDuration;
+      if (!block || hasNaturalPause || isTooLong) blocks.push([word]);
+      else block.push(word);
+    }
+    return blocks;
+  }, [timedWords, selectedClip]);
   const activeCaptionBlock = useMemo(() => {
     const absoluteTime = (selectedClip?.start_seconds ?? 0) + currentTime;
     if (!captionBlocks.length) return [];
@@ -215,10 +232,21 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, wavef
     if (containing) return containing;
     return captionBlocks.find((block) => absoluteTime < block[0].start) ?? captionBlocks.at(-1)!;
   }, [captionBlocks, currentTime, selectedClip]);
-  const activeCaptionBlockIndex = useMemo(() => {
-    const active = activeCaptionBlock[0];
-    return active ? captionBlocks.findIndex((block) => block[0] === active) : -1;
-  }, [activeCaptionBlock, captionBlocks]);
+  const activeTranscriptBlock = useMemo(() => {
+    const absoluteTime = (selectedClip?.start_seconds ?? 0) + currentTime;
+    if (!transcriptBlocks.length) return [];
+    const containing = transcriptBlocks.find((block) => absoluteTime >= block[0].start && absoluteTime < block.at(-1)!.end);
+    if (containing) return containing;
+    return transcriptBlocks.find((block) => absoluteTime < block[0].start) ?? transcriptBlocks.at(-1)!;
+  }, [currentTime, selectedClip, transcriptBlocks]);
+  const activeTranscriptBlockIndex = useMemo(() => {
+    const active = activeTranscriptBlock[0];
+    return active ? transcriptBlocks.findIndex((block) => block[0] === active) : -1;
+  }, [activeTranscriptBlock, transcriptBlocks]);
+  const activeTranscriptWordIndex = useMemo(() => {
+    const absoluteTime = (selectedClip?.start_seconds ?? 0) + currentTime;
+    return activeTranscriptBlock.findIndex((word) => absoluteTime >= word.start && absoluteTime < word.end);
+  }, [activeTranscriptBlock, currentTime, selectedClip]);
   const activeWordIndex = useMemo(() => {
     const absoluteTime = (selectedClip?.start_seconds ?? 0) + currentTime;
     return activeCaptionBlock.findIndex((word) => absoluteTime >= word.start && absoluteTime < word.end);
@@ -236,9 +264,9 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, wavef
 
   const transcriptBlockRefs = useRef<Array<HTMLDivElement | null>>([]);
   useEffect(() => {
-    if (leftTab !== "captions" || activeCaptionBlockIndex < 0 || !playing) return;
-    transcriptBlockRefs.current[activeCaptionBlockIndex]?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [activeCaptionBlockIndex, leftTab, playing]);
+    if (leftTab !== "captions" || activeTranscriptBlockIndex < 0 || !playing) return;
+    transcriptBlockRefs.current[activeTranscriptBlockIndex]?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [activeTranscriptBlockIndex, leftTab, playing]);
 
   useEffect(() => {
     setPlaying(false);
@@ -660,10 +688,10 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, wavef
             <div className={styles.aiNote}><Sparkles size={16} /><div><strong>Подсказка AI</strong><p>Оценка выбранного фрагмента: {selectedClip.score.toFixed(2)}. Проверьте первые секунды — именно они удерживают внимание зрителя.</p></div></div>
           </div> : <div className={`${styles.panelContent} ${styles.captionsContent}`}>
             <label className={styles.searchField}><Search size={15} /><input placeholder="Найти в субтитрах" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-            <div className={styles.transcriptMeta}><strong>Расшифровка</strong><span>{captionBlocks.length ? `${captionBlocks.length} блоков` : "Таймкоды слов загружаются…"}</span></div>
+            <div className={styles.transcriptMeta}><strong>Расшифровка</strong><span>{transcriptBlocks.length ? `${transcriptBlocks.length} блоков` : "Таймкоды слов загружаются…"}</span></div>
             <div className={styles.captionList} aria-label="Расшифровка с подсветкой слов">
-              {selectedClip && filteredSegments.some((segment) => segment.clip.id === selectedClip.id) && captionBlocks.map((block, blockIndex) => {
-                const isActiveBlock = blockIndex === activeCaptionBlockIndex;
+              {selectedClip && filteredSegments.some((segment) => segment.clip.id === selectedClip.id) && transcriptBlocks.map((block, blockIndex) => {
+                const isActiveBlock = blockIndex === activeTranscriptBlockIndex;
                 return <div
                   key={`${block[0].start}-${blockIndex}`}
                   ref={(element) => { transcriptBlockRefs.current[blockIndex] = element; }}
@@ -674,7 +702,7 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, wavef
                   onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectScene(selectedClip.id, Math.max(0, block[0].start - selectedClip.start_seconds)); } }}
                 >
                   <div className={styles.transcriptSpeaker}><span className={styles.transcriptSpeakerDot} /><strong>Говорящий</strong><time>{formatTime(block[0].start)}</time></div>
-                  <p className={styles.transcriptText}>{block.map((word, index) => <span key={`${word.start}-${index}`} className={isActiveBlock && index === activeWordIndex ? styles.currentTranscriptWord : isActiveBlock && index < activeWordIndex ? styles.spokenTranscriptWord : ""}>{word.word}</span>)}</p>
+                  <p className={styles.transcriptText}>{block.map((word, index) => <span key={`${word.start}-${index}`} className={isActiveBlock && index === activeTranscriptWordIndex ? styles.currentTranscriptWord : isActiveBlock && index < activeTranscriptWordIndex ? styles.spokenTranscriptWord : ""}>{word.word}</span>)}</p>
                 </div>;
               })}
               {!captionBlocks.length && selectedClip && <div className={styles.transcriptBlock}><div className={styles.transcriptSpeaker}><span className={styles.transcriptSpeakerDot} /><strong>Говорящий</strong><time>{formatTime(selectedClip.start_seconds)}</time></div><p className={styles.transcriptText}>{selectedClip.transcript_text || "Текст фрагмента не распознан"}</p></div>}
