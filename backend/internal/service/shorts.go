@@ -2,11 +2,15 @@ package service
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -497,6 +501,92 @@ func (s *ShortsService) AudioDownloadURL(ctx context.Context, userID string, r *
 		return "", 0, err
 	}
 	return url, expiresIn, nil
+}
+
+func (s *ShortsService) AudioWaveform(ctx context.Context, userID string, r *http.Request, projectID string) ([]float64, error) {
+	ws, _, err := s.wsSvc.ResolveActive(ctx, userID, r)
+	if err != nil {
+		return nil, err
+	}
+	if ws == nil {
+		return nil, ErrWorkspaceNotFound
+	}
+	if _, err := s.wsSvc.RequireMembership(ctx, userID, ws.ID, model.RoleViewer); err != nil {
+		return nil, err
+	}
+	project, err := s.repo.GetProject(ctx, ws.ID, projectID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, ErrShortsProjectNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if project.AudioFileID == nil {
+		return nil, repository.ErrNotFound
+	}
+	if s.objectStore == nil || s.files == nil {
+		return nil, ErrStorageNotConfigured
+	}
+	file, err := s.files.GetByID(ctx, ws.ID, *project.AudioFileID, false)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, repository.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	object, _, err := s.objectStore.GetObject(ctx, file.S3Key)
+	if err != nil {
+		return nil, err
+	}
+	defer object.Close()
+	temp, err := os.CreateTemp("", "postilka-shorts-waveform-*")
+	if err != nil {
+		return nil, err
+	}
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+	if _, err := io.Copy(temp, object); err != nil {
+		temp.Close()
+		return nil, err
+	}
+	if err := temp.Close(); err != nil {
+		return nil, err
+	}
+	pcm, err := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", tempPath, "-vn", "-ac", "1", "-ar", "8000", "-f", "f32le", "pipe:1").Output()
+	if err != nil {
+		return nil, fmt.Errorf("extract shorts waveform: %w", err)
+	}
+	const bars = 180
+	values := make([]float64, 0, len(pcm)/4)
+	for index := 0; index+4 <= len(pcm); index += 4 {
+		values = append(values, math.Abs(float64(math.Float32frombits(binary.LittleEndian.Uint32(pcm[index:index+4])))))
+	}
+	if len(values) == 0 {
+		return make([]float64, bars), nil
+	}
+	peaks := make([]float64, bars)
+	for index := range peaks {
+		start := index * len(values) / bars
+		end := (index + 1) * len(values) / bars
+		if end <= start {
+			end = start + 1
+		}
+		for _, value := range values[start:minInt(end, len(values))] {
+			if value > peaks[index] {
+				peaks[index] = value
+			}
+		}
+	}
+	maxPeak := 0.0001
+	for _, peak := range peaks {
+		if peak > maxPeak {
+			maxPeak = peak
+		}
+	}
+	for index, peak := range peaks {
+		peaks[index] = math.Max(0.04, math.Min(1, peak/maxPeak))
+	}
+	return peaks, nil
 }
 
 func (s *ShortsService) TranscriptResult(ctx context.Context, userID string, r *http.Request, projectID string) ([]byte, error) {

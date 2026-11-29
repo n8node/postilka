@@ -270,6 +270,20 @@ func (h *ShortsHandler) DownloadAudio(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"url": url, "expires_in": expiresIn})
 }
 
+func (h *ShortsHandler) AudioWaveform(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "Требуется авторизация")
+		return
+	}
+	peaks, err := h.shorts.AudioWaveform(r.Context(), userID, r, chi.URLParam(r, "id"))
+	if err != nil {
+		h.mapError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"peaks": peaks})
+}
+
 func (h *ShortsHandler) DownloadTranscriptResult(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {

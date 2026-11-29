@@ -51,8 +51,7 @@ type Props = {
   clips: ShortsClip[];
   draftUrls: Record<string, string>;
   sourceUrl?: string;
-  audioUrl?: string;
-  audioStartSeconds?: number;
+  waveformPeaks?: number[];
   initialSettings: ShortsEditorSettings;
   onSaveCrop?: (clipId: string, config: ShortsCropConfig) => Promise<void>;
   onSaveSettings: (settings: ShortsEditorSettings) => Promise<void>;
@@ -135,7 +134,7 @@ function SceneThumbnail({ src, className }: { src?: string; className: string })
   return <video className={className} src={src} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} />;
 }
 
-export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, audioUrl, audioStartSeconds = 0, initialSettings, onSaveSettings, onSaveCrop, onReorder, onOpenClips, onDeleteClip, timedWords = [] }: Props) {
+export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, waveformPeaks = [], initialSettings, onSaveSettings, onSaveCrop, onReorder, onOpenClips, onDeleteClip, timedWords = [] }: Props) {
   // Keep the editor usable when an old API response or a transient failed
   // request contains no clips array. The API layer also normalizes this, but
   // this boundary protects the interactive editor from malformed runtime data.
@@ -166,7 +165,6 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, audio
   const [sourceDimensions, setSourceDimensions] = useState({ width: 16, height: 9 });
   const [videoError, setVideoError] = useState(false);
   const [zoom, setZoom] = useState(62);
-  const [waveform, setWaveform] = useState<number[]>([]);
   const [snap, setSnap] = useState(true);
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState(false);
@@ -277,59 +275,6 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, audio
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = speed;
   }, [speed, selectedUrl]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!audioUrl || !totalDuration) {
-      setWaveform([]);
-      return () => { cancelled = true; };
-    }
-    const source = audioUrl;
-
-    async function loadWaveform() {
-      const AudioContextClass = window.AudioContext ?? (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioContextClass) return;
-      const context = new AudioContextClass();
-      try {
-        const response = await fetch(source);
-        if (!response.ok) throw new Error("Unable to load audio source");
-        const buffer = await context.decodeAudioData(await response.arrayBuffer());
-        if (cancelled) return;
-        const channelCount = buffer.numberOfChannels;
-        const bars = 180;
-        const peaks = Array.from({ length: bars }, (_, index) => {
-          const timelineStart = (index / bars) * totalDuration;
-          const timelineEnd = ((index + 1) / bars) * totalDuration;
-          const timelineSamples: number[] = [];
-          for (let sample = 0; sample < 4; sample += 1) {
-            const timelineTime = timelineStart + ((sample + 0.5) / 4) * (timelineEnd - timelineStart);
-            const segment = segments.find((item) => timelineTime >= item.start && timelineTime <= item.end) ?? segments.at(-1);
-            if (!segment) continue;
-            const sourceTime = segment.clip.start_seconds + Math.max(0, Math.min(segment.duration, timelineTime - segment.start)) - audioStartSeconds;
-            if (sourceTime < 0 || sourceTime >= buffer.duration) continue;
-            const sourceIndex = Math.min(buffer.length - 1, Math.max(0, Math.floor(sourceTime * buffer.sampleRate)));
-            const windowSize = Math.max(1, Math.floor(buffer.sampleRate * (timelineEnd - timelineStart) / 8));
-            for (let offset = 0; offset < windowSize; offset += Math.max(1, Math.floor(windowSize / 10))) {
-              const frame = Math.min(buffer.length - 1, sourceIndex + offset);
-              let amplitude = 0;
-              for (let channel = 0; channel < channelCount; channel += 1) amplitude += Math.abs(buffer.getChannelData(channel)[frame] ?? 0);
-              timelineSamples.push(amplitude / channelCount);
-            }
-          }
-          return Math.max(0.04, Math.min(1, Math.sqrt(timelineSamples.reduce((sum, value) => sum + value * value, 0) / Math.max(1, timelineSamples.length)) * 2.8));
-        });
-        const maxPeak = Math.max(...peaks, 0.04);
-        setWaveform(peaks.map((peak) => peak / maxPeak));
-      } catch {
-        if (!cancelled) setWaveform([]);
-      } finally {
-        await context.close();
-      }
-    }
-
-    void loadWaveform();
-    return () => { cancelled = true; };
-  }, [audioStartSeconds, audioUrl, segments, totalDuration]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -459,6 +404,12 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, audio
   async function togglePlayback() {
     const video = videoRef.current;
     if (!video || !previewUrl) return;
+    const clipStart = selectedClip?.start_seconds ?? 0;
+    const clipEnd = selectedClip?.end_seconds ?? clipStart + selectedDuration;
+    if (video.currentTime < clipStart || video.currentTime >= clipEnd || video.ended) {
+      video.currentTime = clipStart;
+      setCurrentTime(0);
+    }
     if (video.paused) {
       try {
         await video.play();
@@ -472,7 +423,7 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, audio
 
   function seekVideo(time: number) {
     const next = Math.max(0, Math.min(selectedDuration, time));
-    if (videoRef.current) videoRef.current.currentTime = next;
+    if (videoRef.current) videoRef.current.currentTime = (selectedClip?.start_seconds ?? 0) + next;
     setCurrentTime(next);
   }
 
@@ -741,8 +692,24 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, audio
                 onClick={() => void togglePlayback()}
                 onPlay={() => setPlaying(true)}
                 onPause={() => setPlaying(false)}
-                onEnded={() => setPlaying(false)}
-                onTimeUpdate={(event) => setCurrentTime(Math.max(0, event.currentTarget.currentTime - (selectedClip.start_seconds ?? 0)))}
+                onEnded={(event) => {
+                  event.currentTarget.pause();
+                  setCurrentTime(selectedDuration);
+                  setPlaying(false);
+                }}
+                onTimeUpdate={(event) => {
+                  const clipStart = selectedClip.start_seconds ?? 0;
+                  const clipEnd = selectedClip.end_seconds ?? clipStart + selectedDuration;
+                  const absoluteTime = event.currentTarget.currentTime;
+                  if (absoluteTime >= clipEnd) {
+                    event.currentTarget.pause();
+                    event.currentTarget.currentTime = clipEnd;
+                    setCurrentTime(selectedDuration);
+                    setPlaying(false);
+                    return;
+                  }
+                  setCurrentTime(Math.max(0, Math.min(selectedDuration, absoluteTime - clipStart)));
+                }}
                 onLoadedMetadata={handleVideoMetadata}
                 onCanPlay={handleVideoMetadata}
                 onError={() => setVideoError(true)}
@@ -864,7 +831,7 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, audio
               <div className={styles.tracksClickArea} ref={timelineRef} onPointerDown={handleTimelinePointerDown} onPointerMove={handleTimelinePointerMove} onPointerUp={handleTimelinePointerUp} onPointerCancel={handleTimelinePointerUp}>
                 <div className={`${styles.track} ${styles.videoTrack}`}>{segments.map((segment) => <button type="button" key={segment.clip.id} className={`${styles.videoClip} ${selectedClip.id === segment.clip.id ? styles.selected : ""}`} style={{ width: `${(segment.duration / totalDuration) * 100}%` }}><SceneThumbnail src={draftUrls[segment.clip.id]} className={styles.trackThumb} /><span className={styles.clipName}>Сцена {segment.index + 1}</span></button>)}</div>
                 <div className={`${styles.track} ${styles.cropTrack}`}>{segments.map((segment) => <button type="button" key={segment.clip.id} className={`${styles.cropClip} ${selectedClip.id === segment.clip.id ? styles.selected : ""}`} style={{ width: `${(segment.duration / totalDuration) * 100}%` }}>{segment.clip.crop_config?.keyframes?.length ?? 0} точек</button>)}</div>
-                <div className={styles.track}><div className={`${styles.audioClip} ${waveform.length ? styles.audioClipReady : styles.audioClipLoading}`} aria-label={waveform.length ? "Реальная звуковая волна" : "Загрузка звуковой волны"}>{waveform.map((peak, index) => <i key={index} style={{ height: `${Math.max(4, peak * 25)}px` }} />)}</div></div>
+                <div className={styles.track}><div className={`${styles.audioClip} ${waveformPeaks.length ? styles.audioClipReady : styles.audioClipLoading}`} aria-label={waveformPeaks.length ? "Реальная звуковая волна" : "Загрузка звуковой волны"}>{waveformPeaks.map((peak, index) => <i key={index} style={{ height: `${Math.max(4, peak * 25)}px` }} />)}</div></div>
                 <div className={`${styles.track} ${styles.captionsTrack}`}>{segments.map((segment) => <button type="button" key={segment.clip.id} className={`${styles.captionClip} ${selectedClip.id === segment.clip.id ? styles.selected : ""}`} style={{ left: `${(segment.start / totalDuration) * 100}%`, width: `${(segment.duration / totalDuration) * 100}%` }}>{segment.clip.transcript_text || `Сцена ${segment.index + 1}`}</button>)}</div>
                 <div className={styles.playhead} style={{ left: `${totalDuration ? (timelineTime / totalDuration) * 100 : 0}%` }}><span /></div>
               </div>

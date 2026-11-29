@@ -11,7 +11,7 @@ import { ShortsClipsPanel, type ShortsClipDraft } from "@/components/shorts/Shor
 import { ShortsEditorPanel, type ShortsEditorSettings } from "@/components/shorts/ShortsEditorPanel";
 import { uploadFile, type WorkspaceFile } from "@/lib/files-api";
 import { getCachedFileMediaUrl } from "@/lib/file-media-cache";
-import { analyzeShortsProject, cancelShortsJob, createShortsProject, deleteShortsProject, exportShortsProject, getShortsAudioDownloadUrl, getShortsDraftDownloadUrl, getShortsDraftDownloadUrlPath, getShortsFinalDownloadUrl, getShortsJob, getShortsProject, getShortsTranscriptResult, getShortsTranscriptResultUrl, listShortsProjects, listShortsSources, rerenderShortsProject, deleteShortsClip, updateShortsClip, getShortsAnalysisForFile, getShortsSource, createShortsEditProject, addShortsClipToEditProject, updateShortsClipOrder, updateShortsSubtitleSettings, updateShortsClipCrop, type ShortsClip, type ShortsCropConfig, type ShortsJob, type ShortsProject, type ShortsProjectListItem, type ShortsTimedWord } from "@/lib/shorts-api";
+import { analyzeShortsProject, cancelShortsJob, createShortsProject, deleteShortsProject, exportShortsProject, getShortsAudioDownloadUrl, getShortsAudioWaveform, getShortsDraftDownloadUrl, getShortsDraftDownloadUrlPath, getShortsFinalDownloadUrl, getShortsJob, getShortsProject, getShortsTranscriptResult, getShortsTranscriptResultUrl, listShortsProjects, listShortsSources, rerenderShortsProject, deleteShortsClip, updateShortsClip, getShortsAnalysisForFile, getShortsSource, createShortsEditProject, addShortsClipToEditProject, updateShortsClipOrder, updateShortsSubtitleSettings, updateShortsClipCrop, type ShortsClip, type ShortsCropConfig, type ShortsJob, type ShortsProject, type ShortsProjectListItem, type ShortsTimedWord } from "@/lib/shorts-api";
 
 const contentTypes = [
   ["podcast", "Подкаст"],
@@ -62,7 +62,7 @@ export function ShortsStudioPage() {
   const projectRequestRef = useRef(0);
   const historyRevisionRef = useRef(0);
   const [previewUrl, setPreviewUrl] = useState("");
-  const [audioUrl, setAudioUrl] = useState("");
+  const [waveformPeaks, setWaveformPeaks] = useState<number[]>([]);
 
   useEffect(() => {
     const fileId = project?.is_edit_project ? analysisSource?.source_file_id : project?.source_file_id ?? sourceFile?.id;
@@ -86,18 +86,14 @@ export function ShortsStudioPage() {
   useEffect(() => {
     const audioProjectId = project?.is_edit_project ? analysisSource?.id : project?.id;
     if (!audioProjectId) {
-      setAudioUrl("");
+      setWaveformPeaks([]);
       return;
     }
     let cancelled = false;
-    setAudioUrl("");
-    void getShortsAudioDownloadUrl(audioProjectId)
-      .then((result) => {
-        if (!cancelled) setAudioUrl(result.url);
-      })
-      .catch(() => {
-        if (!cancelled) setAudioUrl("");
-      });
+    setWaveformPeaks([]);
+    void getShortsAudioWaveform(audioProjectId)
+      .then((result) => { if (!cancelled) setWaveformPeaks(Array.isArray(result.peaks) ? result.peaks : []); })
+      .catch(() => { if (!cancelled) setWaveformPeaks([]); });
     return () => { cancelled = true; };
   }, [analysisSource?.id, project?.id, project?.is_edit_project]);
 
@@ -188,7 +184,6 @@ export function ShortsStudioPage() {
     setSourceFile(null);
     setSourceFileId("");
     setPreviewUrl("");
-    setAudioUrl("");
     setJob(null);
     setJobMessage("");
     setClips([]);
@@ -552,7 +547,7 @@ export function ShortsStudioPage() {
     <div className="w-full min-w-0 space-y-6 pb-12 text-slate-900">
       <PageHeader title="Shorts Studio" description="Подготовка длинного видео к анализу и автоматической нарезке с субтитрами." />
       <ShortsWizardNav activeStep={activeStep} completedSteps={processingCompleted ? ["processing"] : []} onStepChange={(step) => { if (job && ["queued", "running"].includes(job.status) && step === "creation") return; setActiveStep(step); if (step === "projects") void refreshProjects(); const query = project?.id ? `?project=${encodeURIComponent(project.id)}&step=${step}` : `?step=${step}`; window.history.replaceState(null, "", `/app/shorts${query}`); }} canOpen={(step) => step === "projects" || (step === "creation" && !(job && ["queued", "running"].includes(job.status))) || Boolean(project)} />
-      {activeStep === "projects" && <ShortsProjectsPanel items={history} loading={historyLoading} activeProjectId={project?.id} onCreate={() => { projectRequestRef.current++; setProject(null); setSourceFile(null); setSourceFileId(""); setPreviewUrl(""); setAudioUrl(""); setProjectName(""); setJob(null); setClips([]); setSourceClips([]); setAnalysisSource(null); setSourceEditProjects([]); setEditProjectId(""); setDraftUrls({}); setClipDrafts({}); setClipSaving({}); setJobMessage(""); setActiveStep("creation"); window.history.replaceState(null, "", "/app/shorts?step=creation"); }} onOpen={(id) => { window.history.replaceState(null, "", `/app/shorts?project=${encodeURIComponent(id)}&step=editor`); void openProject(id); }} onRetry={(id) => void analyzeProject(id)} onDelete={(id) => void removeProject(id)} onCreateMontage={(sourceId) => { const requestId = ++projectRequestRef.current; const source=sources.find((item)=>item.id===sourceId); if (source) {setAnalysisSource(source);void getShortsSource(sourceId).then((data)=>{if (requestId !== projectRequestRef.current) return; setAnalysisSource(data.project);setSourceClips(data.clips);setSourceEditProjects(data.edit_projects ?? []);void createMontageProject();});} }} onOpenSource={(sourceId) => { const requestId = ++projectRequestRef.current; setSourceFile(null); setSourceFileId(""); setPreviewUrl(""); setAudioUrl(""); void getShortsSource(sourceId).then((data)=>{if (requestId !== projectRequestRef.current) return;setAnalysisSource(data.project);setSourceClips(data.clips);setSourceEditProjects(data.edit_projects ?? []);setProject(data.project);setEditProjectId("");setClips(data.clips);setJob(history.find((item) => item.project.id === sourceId)?.job ?? null);setDraftUrls({});setClipDrafts({});setActiveStep("clips");window.history.replaceState(null,"",`/app/shorts?project=${encodeURIComponent(sourceId)}&step=clips`);});}} />}
+      {activeStep === "projects" && <ShortsProjectsPanel items={history} loading={historyLoading} activeProjectId={project?.id} onCreate={() => { projectRequestRef.current++; setProject(null); setSourceFile(null); setSourceFileId(""); setPreviewUrl(""); setProjectName(""); setJob(null); setClips([]); setSourceClips([]); setAnalysisSource(null); setSourceEditProjects([]); setEditProjectId(""); setDraftUrls({}); setClipDrafts({}); setClipSaving({}); setJobMessage(""); setActiveStep("creation"); window.history.replaceState(null, "", "/app/shorts?step=creation"); }} onOpen={(id) => { window.history.replaceState(null, "", `/app/shorts?project=${encodeURIComponent(id)}&step=editor`); void openProject(id); }} onRetry={(id) => void analyzeProject(id)} onDelete={(id) => void removeProject(id)} onCreateMontage={(sourceId) => { const requestId = ++projectRequestRef.current; const source=sources.find((item)=>item.id===sourceId); if (source) {setAnalysisSource(source);void getShortsSource(sourceId).then((data)=>{if (requestId !== projectRequestRef.current) return; setAnalysisSource(data.project);setSourceClips(data.clips);setSourceEditProjects(data.edit_projects ?? []);void createMontageProject();});} }} onOpenSource={(sourceId) => { const requestId = ++projectRequestRef.current; setSourceFile(null); setSourceFileId(""); setPreviewUrl(""); void getShortsSource(sourceId).then((data)=>{if (requestId !== projectRequestRef.current) return;setAnalysisSource(data.project);setSourceClips(data.clips);setSourceEditProjects(data.edit_projects ?? []);setProject(data.project);setEditProjectId("");setClips(data.clips);setJob(history.find((item) => item.project.id === sourceId)?.job ?? null);setDraftUrls({});setClipDrafts({});setActiveStep("clips");window.history.replaceState(null,"",`/app/shorts?project=${encodeURIComponent(sourceId)}&step=clips`);});}} />}
       {activeStep === "creation" && <ShortsCreationPanel projectName={projectName} onProjectNameChange={setProjectName} sourceFile={sourceFile} previewUrl={previewUrl} uploading={uploading} uploadProgress={uploadProgress} duration={duration} rangeStart={rangeStart} rangeEnd={rangeEnd} contentType={contentType} contentTypes={contentTypes} onUpload={(file) => void handleUpload(file)} onOpenPicker={() => setPickerOpen(true)} onDurationChange={(value) => { setDuration(value); setRangeEnd(Math.min(value, rangeEnd)); }} onRangeStartChange={setRangeStart} onRangeEndChange={setRangeEnd} onContentTypeChange={setContentType} onSubmit={() => void submit()} busy={busy} />}
       {activeStep === "processing" && (job?.status === "succeeded" || (project?.status === "completed" && clips.length > 0)) && <section className="max-w-4xl rounded-3xl border border-emerald-200 bg-white p-6 shadow-sm sm:p-10"><div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600"><Check className="h-9 w-9" /></div><h2 className="mt-5 text-3xl font-bold tracking-tight text-slate-900">Проект обработан</h2><p className="mt-2 text-sm text-slate-600">Обработка завершена успешно. У проекта уже есть готовые фрагменты.</p><button type="button" onClick={() => setActiveStep("clips")} className="mt-6 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white">Перейти к фрагментам</button></section>}
       {activeStep === "processing" && !(job?.status === "succeeded" || (project?.status === "completed" && clips.length > 0)) && <section className="max-w-4xl rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-10"><h2 className="text-3xl font-bold tracking-tight text-slate-900">Готовим ваш проект</h2><p className="mt-2 text-sm text-slate-500">Анализируем речь и содержание видео</p><div className="mt-5 rounded-2xl border border-slate-200 p-5"><div className="flex items-center justify-between"><span className="text-2xl font-bold text-slate-900">{job?.progress ?? 0}%</span>{job && ["queued", "running"].includes(job.status) && <button type="button" onClick={() => void cancelJob()} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-rose-600">Остановить обработку</button>}</div><div className="mt-4 h-2.5 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${job?.progress ?? 0}%` }} /></div><div className="mt-4 space-y-2">{processingSteps.map((step, index) => { const progress = job?.progress ?? 0; const currentIndex = Math.max(0, processingSteps.findIndex((item) => item.key === job?.current_step)); const done = job?.status === "succeeded" || index < currentIndex || (index === currentIndex && progress >= 100); const current = job?.status === "running" && index === currentIndex; return <div key={step.key} className={`flex items-center gap-3 rounded-xl border p-3 ${current ? "border-indigo-200 bg-indigo-50" : "border-slate-200 bg-white"}`}><span className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${done ? "bg-emerald-50 text-emerald-600" : current ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-500"}`}>{done ? "✓" : index + 1}</span><span className="flex-1 text-sm font-semibold text-slate-800">{step.label}</span><span className="text-xs text-slate-500">{done ? "Завершён" : current ? `Выполняется · ${progress}%` : "Ожидает"}</span></div>; })}</div><p className="mt-4 text-xs text-slate-500">Можно закрыть страницу — проект продолжит обрабатываться. Пришлём уведомление.</p></div>{jobMessage && <p className="mt-4 rounded-xl bg-indigo-50 p-3 text-sm text-indigo-800">{jobMessage}</p>}{job?.status === "succeeded" && <button type="button" onClick={() => setActiveStep("clips")} className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white">Перейти к фрагментам</button>}</section>}
@@ -594,8 +589,7 @@ export function ShortsStudioPage() {
         clips={clips}
         draftUrls={draftUrls}
         sourceUrl={previewUrl}
-        audioUrl={audioUrl}
-        audioStartSeconds={typeof analysisSource?.settings?.processing_start_seconds === "number" ? analysisSource.settings.processing_start_seconds : 0}
+        waveformPeaks={waveformPeaks}
         initialSettings={{ style: subtitleStyle, position: subtitlePosition, fontSize: subtitleFontSize, textColor: subtitleTextColor, background: subtitleBackground, watermark, safeZone, wordsPerBlock }}
         timedWords={timedWords}
         onSaveSettings={saveSubtitleSettings}

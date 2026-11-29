@@ -156,6 +156,10 @@ export function getShortsAudioDownloadUrl(projectId: string) {
   return request<{ url: string; expires_in: number }>(`/shorts/projects/${projectId}/audio`);
 }
 
+export function getShortsAudioWaveform(projectId: string) {
+  return request<{ peaks: number[] }>(`/shorts/projects/${projectId}/waveform`);
+}
+
 export function getShortsTranscriptResultUrl(projectId: string) {
   return `${apiBase}/shorts/projects/${projectId}/transcript-result`;
 }
