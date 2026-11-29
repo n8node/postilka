@@ -1556,6 +1556,7 @@
 .tracksClickArea {
   position: relative;
   cursor: crosshair;
+  touch-action: none;
 }
 
 .track {
@@ -1681,9 +1682,11 @@
   top: -2px;
   bottom: -2px;
   z-index: 3;
-  width: 1.5px;
-  background: var(--editor-accent);
-  pointer-events: none;
+  width: 13px;
+  margin-left: -6px;
+  cursor: ew-resize;
+  touch-action: none;
+  background: linear-gradient(to right, transparent 0, transparent 5.5px, var(--editor-accent) 5.5px, var(--editor-accent) 7px, transparent 7px, transparent 100%);
 }
 
 .playhead span {
@@ -1694,6 +1697,10 @@
   height: 8px;
   border-radius: 2px 2px 5px 5px;
   background: var(--editor-accent);
+}
+
+.playhead:active {
+  cursor: grabbing;
 }
 
 .timelineFooter {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
+import type { CSSProperties } from "react";
 import {
   Captions,
   Check,
@@ -170,6 +170,7 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
   const inspectorResizeRef = useRef<{ pointerId: number } | null>(null);
   const cropDragRef = useRef<{ pointerId: number; startX: number; startY: number; centerX: number; centerY: number } | null>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
+  const timelineDragRef = useRef<number | null>(null);
   const pendingSeekRef = useRef<number | null>(null);
   const dragIndexRef = useRef<number | null>(null);
 
@@ -429,17 +430,40 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
     }
   }
 
-  function seekTimeline(event: ReactMouseEvent<HTMLDivElement>) {
+  function seekTimelineAt(clientX: number) {
     const rect = timelineRef.current?.getBoundingClientRect();
     if (!rect || !totalDuration) return;
-    let next = ((event.clientX - rect.left) / rect.width) * totalDuration;
+    let next = Math.max(0, Math.min(totalDuration, ((clientX - rect.left) / rect.width) * totalDuration));
     if (snap) {
       const points = segments.flatMap((segment) => [segment.start, segment.end]);
       const nearest = points.reduce((best, point) => Math.abs(point - next) < Math.abs(best - next) ? point : best, points[0]);
       if (Math.abs(nearest - next) <= totalDuration * 0.015) next = nearest;
     }
     const segment = segments.find((item) => next >= item.start && next <= item.end) ?? segments.at(-1);
-    if (segment) selectScene(segment.clip.id, Math.max(0, Math.min(segment.duration, next - segment.start)));
+    if (!segment) return;
+    const segmentTime = Math.max(0, Math.min(segment.duration, next - segment.start));
+    selectScene(segment.clip.id, segmentTime);
+    if (segment.clip.id === selectedClipId && videoRef.current) {
+      const absoluteTime = segment.clip.start_seconds + segmentTime;
+      videoRef.current.currentTime = Math.min(absoluteTime, Number.isFinite(videoRef.current.duration) ? videoRef.current.duration : absoluteTime);
+    }
+  }
+
+  function handleTimelinePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    timelineDragRef.current = event.pointerId;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    seekTimelineAt(event.clientX);
+  }
+
+  function handleTimelinePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    if (timelineDragRef.current !== event.pointerId) return;
+    seekTimelineAt(event.clientX);
+  }
+
+  function handleTimelinePointerUp(event: React.PointerEvent<HTMLDivElement>) {
+    if (timelineDragRef.current !== event.pointerId) return;
+    timelineDragRef.current = null;
+    event.currentTarget.releasePointerCapture(event.pointerId);
   }
 
   function handleReorder(fromIndex: number, toIndex: number) {
@@ -770,11 +794,11 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
           <div className={styles.tracksScroll}>
             <div className={styles.tracksContent} style={{ width: `${Math.max(100, zoom + 38)}%` }}>
               <div className={styles.timeRuler}>{rulerLabels.map((time, index) => <span key={`${time}-${index}`}>{time}</span>)}</div>
-              <div className={styles.tracksClickArea} ref={timelineRef} onClick={seekTimeline}>
-                <div className={`${styles.track} ${styles.videoTrack}`}>{segments.map((segment) => <button type="button" key={segment.clip.id} className={`${styles.videoClip} ${selectedClip.id === segment.clip.id ? styles.selected : ""}`} style={{ width: `${(segment.duration / totalDuration) * 100}%` }} onClick={(event) => { event.stopPropagation(); selectScene(segment.clip.id); }}><SceneThumbnail src={draftUrls[segment.clip.id]} className={styles.trackThumb} /><span className={styles.clipName}>Сцена {segment.index + 1}</span></button>)}</div>
-                <div className={`${styles.track} ${styles.cropTrack}`}>{segments.map((segment) => <button type="button" key={segment.clip.id} className={`${styles.cropClip} ${selectedClip.id === segment.clip.id ? styles.selected : ""}`} style={{ width: `${(segment.duration / totalDuration) * 100}%` }} onClick={(event) => { event.stopPropagation(); selectScene(segment.clip.id); }}>{segment.clip.crop_config?.keyframes?.length ?? 0} точек</button>)}</div>
+              <div className={styles.tracksClickArea} ref={timelineRef} onPointerDown={handleTimelinePointerDown} onPointerMove={handleTimelinePointerMove} onPointerUp={handleTimelinePointerUp} onPointerCancel={handleTimelinePointerUp}>
+                <div className={`${styles.track} ${styles.videoTrack}`}>{segments.map((segment) => <button type="button" key={segment.clip.id} className={`${styles.videoClip} ${selectedClip.id === segment.clip.id ? styles.selected : ""}`} style={{ width: `${(segment.duration / totalDuration) * 100}%` }}><SceneThumbnail src={draftUrls[segment.clip.id]} className={styles.trackThumb} /><span className={styles.clipName}>Сцена {segment.index + 1}</span></button>)}</div>
+                <div className={`${styles.track} ${styles.cropTrack}`}>{segments.map((segment) => <button type="button" key={segment.clip.id} className={`${styles.cropClip} ${selectedClip.id === segment.clip.id ? styles.selected : ""}`} style={{ width: `${(segment.duration / totalDuration) * 100}%` }}>{segment.clip.crop_config?.keyframes?.length ?? 0} точек</button>)}</div>
                 <div className={styles.track}><div className={styles.audioClip}>{Array.from({ length: 94 }).map((_, index) => <i key={index} style={{ height: `${6 + ((index * 13) % 18)}px` }} />)}</div></div>
-                <div className={`${styles.track} ${styles.captionsTrack}`}>{segments.map((segment) => <button type="button" key={segment.clip.id} className={`${styles.captionClip} ${selectedClip.id === segment.clip.id ? styles.selected : ""}`} style={{ left: `${(segment.start / totalDuration) * 100}%`, width: `${(segment.duration / totalDuration) * 100}%` }} onClick={(event) => { event.stopPropagation(); selectScene(segment.clip.id); }}>{segment.clip.transcript_text || `Сцена ${segment.index + 1}`}</button>)}</div>
+                <div className={`${styles.track} ${styles.captionsTrack}`}>{segments.map((segment) => <button type="button" key={segment.clip.id} className={`${styles.captionClip} ${selectedClip.id === segment.clip.id ? styles.selected : ""}`} style={{ left: `${(segment.start / totalDuration) * 100}%`, width: `${(segment.duration / totalDuration) * 100}%` }}>{segment.clip.transcript_text || `Сцена ${segment.index + 1}`}</button>)}</div>
                 <div className={styles.playhead} style={{ left: `${totalDuration ? (timelineTime / totalDuration) * 100 : 0}%` }}><span /></div>
               </div>
             </div>
