@@ -60,6 +60,7 @@ export function ShortsStudioPage() {
   const [clipSaving, setClipSaving] = useState<Record<string, boolean>>({});
   const [clipDrafts, setClipDrafts] = useState<Record<string, { start: string; end: string; text: string; selected: boolean }>>({});
   const projectRequestRef = useRef(0);
+  const historyRevisionRef = useRef(0);
   const [previewUrl, setPreviewUrl] = useState("");
 
   useEffect(() => {
@@ -130,7 +131,12 @@ export function ShortsStudioPage() {
   ];
 
   useEffect(() => {
-    void listShortsSources().then((result) => { setHistory(result.projects); setSources(result.sources); }).catch((error) => setJobMessage(error instanceof Error ? error.message : "Не удалось загрузить историю проектов")).finally(() => setHistoryLoading(false));
+    const revisionAtStart = historyRevisionRef.current;
+    void listShortsSources().then((result) => {
+      if (revisionAtStart !== historyRevisionRef.current) return;
+      setHistory(result.projects);
+      setSources(result.sources);
+    }).catch((error) => setJobMessage(error instanceof Error ? error.message : "Не удалось загрузить историю проектов")).finally(() => setHistoryLoading(false));
   }, []);
 
   useEffect(() => {
@@ -293,7 +299,12 @@ export function ShortsStudioPage() {
         const [nextProject, nextJob] = await Promise.all([getShortsProject(project.id), getShortsJob(job.id)]);
         if (stopped || requestId !== projectRequestRef.current) return;
         setProject(nextProject.project); setClips(nextProject.clips); setJob(nextJob.job);
-        setHistory((items) => items.map((item) => item.project.id === project.id ? { ...item, project: nextProject.project, job: nextJob.job, clips: nextProject.clips.length } : item));
+        setHistory((items) => {
+          const nextItem = { project: nextProject.project, job: nextJob.job, clips: nextProject.clips.length };
+          return items.some((item) => item.project.id === project.id)
+            ? items.map((item) => item.project.id === project.id ? { ...item, ...nextItem } : item)
+            : [nextItem, ...items];
+        });
         if (nextProject.project.is_edit_project && nextProject.project.source_id) { const source=await getShortsSource(nextProject.project.source_id); if (stopped || requestId !== projectRequestRef.current) return; setAnalysisSource(source.project);setSourceClips(source.clips); }
         if (nextJob.job.status === "failed" || nextJob.job.status === "queued") setJobMessage(nextJob.job.last_error || (nextJob.job.status === "queued" ? `Повторная попытка: ${stepLabel(nextJob.job.current_step)}` : "Не удалось обработать видео."));
       } catch { /* transient polling failure */ }
@@ -340,7 +351,14 @@ export function ShortsStudioPage() {
     catch(error){setJobMessage(error instanceof Error?error.message:"Не удалось добавить фрагмент")}
   }
 
-  async function refreshProjects() { try { const result=await listShortsSources();setHistory(result.projects);setSources(result.sources); } catch { /* history refresh is best effort */ } }
+  async function refreshProjects() {
+    historyRevisionRef.current += 1;
+    try {
+      const result = await listShortsSources();
+      setHistory(result.projects);
+      setSources(result.sources);
+    } catch { /* history refresh is best effort */ }
+  }
 
   async function saveClip(clip: ShortsClip) {
     const draft = clipDraft(clip);
@@ -484,6 +502,7 @@ export function ShortsStudioPage() {
       });
       setProject(result.project); setEditProjectId(result.project.id);setAnalysisSource(result.project);setSourceClips([]);setJob(result.job); setClips([]); setJobMessage("Создан источник. Анализ поставлен в очередь.");
       setActiveStep("processing");
+      historyRevisionRef.current += 1;
       setHistory((items) => [{ project: result.project, job: result.job, clips: 0, source_file: sourceFile ?? undefined }, ...items.filter((item) => item.project.id !== result.project.id)]);
       window.history.replaceState(null, "", `/app/shorts?project=${encodeURIComponent(result.project.id)}`);
     } catch (error) {
@@ -508,7 +527,7 @@ export function ShortsStudioPage() {
   return (
     <div className="w-full min-w-0 space-y-6 pb-12 text-slate-900">
       <PageHeader title="Shorts Studio" description="Подготовка длинного видео к анализу и автоматической нарезке с субтитрами." />
-      <ShortsWizardNav activeStep={activeStep} completedSteps={processingCompleted ? ["processing"] : []} onStepChange={(step) => { if (job && ["queued", "running"].includes(job.status) && step === "creation") return; setActiveStep(step); const query = project?.id ? `?project=${encodeURIComponent(project.id)}&step=${step}` : `?step=${step}`; window.history.replaceState(null, "", `/app/shorts${query}`); }} canOpen={(step) => step === "projects" || (step === "creation" && !(job && ["queued", "running"].includes(job.status))) || Boolean(project)} />
+      <ShortsWizardNav activeStep={activeStep} completedSteps={processingCompleted ? ["processing"] : []} onStepChange={(step) => { if (job && ["queued", "running"].includes(job.status) && step === "creation") return; setActiveStep(step); if (step === "projects") void refreshProjects(); const query = project?.id ? `?project=${encodeURIComponent(project.id)}&step=${step}` : `?step=${step}`; window.history.replaceState(null, "", `/app/shorts${query}`); }} canOpen={(step) => step === "projects" || (step === "creation" && !(job && ["queued", "running"].includes(job.status))) || Boolean(project)} />
       {activeStep === "projects" && <ShortsProjectsPanel items={history} loading={historyLoading} activeProjectId={project?.id} onCreate={() => { projectRequestRef.current++; setProject(null); setProjectName(""); setSourceFile(null); setSourceFileId(""); setJob(null); setClips([]); setSourceClips([]); setAnalysisSource(null); setSourceEditProjects([]); setEditProjectId(""); setDraftUrls({}); setClipDrafts({}); setClipSaving({}); setJobMessage(""); setActiveStep("creation"); window.history.replaceState(null, "", "/app/shorts?step=creation"); }} onOpen={(id) => { window.history.replaceState(null, "", `/app/shorts?project=${encodeURIComponent(id)}&step=editor`); void openProject(id); }} onRetry={(id) => void analyzeProject(id)} onDelete={(id) => void removeProject(id)} onCreateMontage={(sourceId) => { const requestId = ++projectRequestRef.current; const source=sources.find((item)=>item.id===sourceId); if (source) {setAnalysisSource(source);void getShortsSource(sourceId).then((data)=>{if (requestId !== projectRequestRef.current) return; setAnalysisSource(data.project);setSourceClips(data.clips);setSourceEditProjects(data.edit_projects ?? []);void createMontageProject();});} }} onOpenSource={(sourceId) => { const requestId = ++projectRequestRef.current; void getShortsSource(sourceId).then((data)=>{if (requestId !== projectRequestRef.current) return;setAnalysisSource(data.project);setSourceClips(data.clips);setSourceEditProjects(data.edit_projects ?? []);setProject(data.project);setEditProjectId("");setClips(data.clips);setJob(history.find((item) => item.project.id === sourceId)?.job ?? null);setDraftUrls({});setClipDrafts({});setActiveStep("clips");window.history.replaceState(null,"",`/app/shorts?project=${encodeURIComponent(sourceId)}&step=clips`);});}} />}
       {activeStep === "creation" && <ShortsCreationPanel projectName={projectName} onProjectNameChange={setProjectName} sourceFile={sourceFile} previewUrl={previewUrl} uploading={uploading} uploadProgress={uploadProgress} duration={duration} rangeStart={rangeStart} rangeEnd={rangeEnd} contentType={contentType} contentTypes={contentTypes} onUpload={(file) => void handleUpload(file)} onOpenPicker={() => setPickerOpen(true)} onDurationChange={(value) => { setDuration(value); setRangeEnd(Math.min(value, rangeEnd)); }} onRangeStartChange={setRangeStart} onRangeEndChange={setRangeEnd} onContentTypeChange={setContentType} onSubmit={() => void submit()} busy={busy} />}
       {activeStep === "processing" && (job?.status === "succeeded" || (project?.status === "completed" && clips.length > 0)) && <section className="max-w-4xl rounded-3xl border border-emerald-200 bg-white p-6 shadow-sm sm:p-10"><div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600"><Check className="h-9 w-9" /></div><h2 className="mt-5 text-3xl font-bold tracking-tight text-slate-900">Проект обработан</h2><p className="mt-2 text-sm text-slate-600">Обработка завершена успешно. У проекта уже есть готовые фрагменты.</p><button type="button" onClick={() => setActiveStep("clips")} className="mt-6 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white">Перейти к фрагментам</button></section>}
