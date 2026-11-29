@@ -5,8 +5,6 @@ import type { CSSProperties } from "react";
 import {
   Captions,
   Check,
-  ChevronDown,
-  ChevronUp,
   Copy,
   Crop,
   Expand,
@@ -18,7 +16,6 @@ import {
   Loader2,
   Magnet,
   Maximize2,
-  Mic2,
   MousePointer2,
   Pause,
   Play,
@@ -28,7 +25,6 @@ import {
   Scissors,
   Search,
   Settings2,
-  SlidersHorizontal,
   Sparkles,
   Trash2,
   Volume2,
@@ -66,7 +62,7 @@ type Props = {
 
 type Ratio = "9:16" | "1:1" | "16:9";
 type LeftTab = "scenes" | "captions";
-type RightTab = "visual" | "audio";
+type InspectorTab = "captions" | "crop" | "audio" | "branding";
 type CaptionPreset = "accent" | "minimal" | "classic" | "karaoke";
 
 type SceneSegment = {
@@ -133,7 +129,7 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
   // this boundary protects the interactive editor from malformed runtime data.
   const clips = Array.isArray(rawClips) ? rawClips : [];
   const [leftTab, setLeftTab] = useState<LeftTab>("scenes");
-  const [rightTab, setRightTab] = useState<RightTab>("visual");
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("crop");
   const [selectedClipId, setSelectedClipId] = useState(clips[0]?.id ?? "");
   const [sidebarBaseWidth, setSidebarBaseWidth] = useState<number>(sidebarWidthByViewport.standard);
   const [sidebarWidth, setSidebarWidth] = useState<number>(sidebarWidthByViewport.standard * 2);
@@ -160,7 +156,6 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
   const [zoom, setZoom] = useState(62);
   const [snap, setSnap] = useState(true);
   const [query, setQuery] = useState("");
-  const [brandingOpen, setBrandingOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const previewRef = useRef<HTMLElement>(null);
@@ -724,10 +719,9 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
 
         <aside className={`${styles.panel} ${styles.inspectorPanel}`}>
           <div className={styles.inspectorHeader}><div><Settings2 size={17} /><strong>Настройки</strong></div><button type="button" className={`${styles.iconButton} ${styles.small}`} aria-label="Сбросить настройки" onClick={resetSettings}><RotateCcw size={15} /></button></div>
-          <div className={`${styles.segmented} ${styles.inspectorTabs}`} role="tablist" aria-label="Тип настроек"><button type="button" className={rightTab === "visual" ? styles.active : ""} onClick={() => setRightTab("visual")} role="tab" aria-selected={rightTab === "visual"}><SlidersHorizontal size={14} /> Изображение</button><button type="button" className={rightTab === "audio" ? styles.active : ""} onClick={() => setRightTab("audio")} role="tab" aria-selected={rightTab === "audio"}><Mic2 size={14} /> Звук</button></div>
-
-          {rightTab === "visual" ? <div className={styles.inspectorScroll}>
-            <section className={styles.settingSection}>
+          <div className={styles.inspectorLayout}>
+          <div className={styles.inspectorScroll}>
+            {inspectorTab === "crop" && <section className={styles.settingSection}>
               <div className={styles.settingTitle}><strong>Формат видео</strong><span>{ratio === "9:16" ? "Вертикальный" : ratio === "1:1" ? "Квадратный" : "Горизонтальный"}</span></div>
               <div className={styles.ratioOptions}>{(["9:16", "1:1", "16:9"] as Ratio[]).map((item) => <button type="button" key={item} className={ratio === item ? styles.active : ""} onClick={() => setRatio(item)}><i className={`${styles.ratioIcon} ${item === "9:16" ? styles.ratioIcon916 : item === "1:1" ? styles.ratioIcon11 : styles.ratioIcon169}`} />{item}</button>)}</div>
               <label className={styles.rangeLabel}><span>Масштаб</span><output>{scale}%</output></label>
@@ -751,9 +745,9 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
                 <p className={styles.cropKeyframesHint}>Переместите рамку в нужный момент и добавьте точку. Между точками положение плавно меняется.</p>
               </div>
               {cropSaving && <div className={styles.cropSavingHint}><Loader2 size={12} className={styles.spinning} /> Сохраняем точки…</div>}
-            </section>
+            </section>}
 
-            <section className={styles.settingSection}>
+            {inspectorTab === "captions" && <section className={styles.settingSection}>
               <div className={styles.settingTitle}><strong>Субтитры</strong><label className={styles.switchLabel}><input type="checkbox" checked={showCaptions} onChange={(event) => setShowCaptions(event.target.checked)} aria-label="Показывать субтитры" /><span className={styles.switch} /></label></div>
               <div className={styles.fieldLabel}>Стиль</div>
               <div className={styles.presetGrid}>{captionPresets.map((preset) => <button type="button" key={preset.id} className={`${styles.captionPreset} ${styles[`sample${preset.id[0].toUpperCase()}${preset.id.slice(1)}`]} ${captionPreset === preset.id ? styles.active : ""}`} onClick={() => selectPreset(preset.id)}><span>Звоните <b>смело</b></span><small>{preset.label}</small></button>)}</div>
@@ -762,25 +756,31 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
               <label className={styles.rangeLabel}><span>Слов в блоке</span><output>{settings.wordsPerBlock}</output></label>
               <input className={styles.range} type="range" aria-label="Количество слов в блоке субтитров" min="1" max="12" step="1" value={settings.wordsPerBlock} onChange={(event) => updateSettings({ wordsPerBlock: Number(event.target.value) })} style={rangeStyle(((settings.wordsPerBlock - 1) / 11) * 100)} />
               <div className={styles.cropHint}>Меньше слов — компактнее блоки. Таймкоды каждого слова сохраняются.</div>
-            </section>
+            </section>}
 
-            <section className={`${styles.settingSection} ${styles.compactSection}`}>
-              <button type="button" className={styles.accordionButton} onClick={() => setBrandingOpen((value) => !value)} aria-expanded={brandingOpen}><span><ImageIcon size={16} /> Заголовок и брендинг</span>{brandingOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</button>
-              {brandingOpen && <div className={styles.brandingFields}>
+            {inspectorTab === "branding" && <section className={styles.settingSection}>
+              <div className={styles.settingTitle}><strong>Брендирование</strong><ImageIcon size={16} /></div>
+              <div className={styles.brandingFields}>
                 <label>Текст на видео<input value={settings.watermark} onChange={(event) => updateSettings({ watermark: event.target.value })} placeholder="Например, @postilka" /></label>
-                <span>Положение субтитров</span>
-                <div className={styles.positionOptions}>{[["top", "Сверху"], ["center", "По центру"], ["bottom", "Снизу"]].map(([value, label]) => <button type="button" key={value} className={settings.position === value ? styles.active : ""} onClick={() => updateSettings({ position: value })}>{label}</button>)}</div>
-                <div className={styles.colorFields}><label>Текст<input type="color" value={settings.textColor} onChange={(event) => updateSettings({ textColor: event.target.value })} /></label><label>Обводка<input type="color" value={settings.background} onChange={(event) => updateSettings({ background: event.target.value })} /></label></div>
+                <p className={styles.brandingHint}>Водяной знак отображается поверх всех сцен проекта.</p>
+              </div>
+            </section>}
+
+            {inspectorTab === "captions" && <section className={styles.settingSection}>
+              <span>Положение субтитров</span>
+              <div className={styles.positionOptions}>{[["top", "Сверху"], ["center", "По центру"], ["bottom", "Снизу"]].map(([value, label]) => <button type="button" key={value} className={settings.position === value ? styles.active : ""} onClick={() => updateSettings({ position: value })}>{label}</button>)}</div>
+              <div className={styles.colorFields}><label>Текст<input type="color" value={settings.textColor} onChange={(event) => updateSettings({ textColor: event.target.value })} /></label><label>Обводка<input type="color" value={settings.background} onChange={(event) => updateSettings({ background: event.target.value })} /></label></div>
                 <label className={styles.rangeLabel}><span>Отступ безопасной зоны</span><output>{settings.safeZone}</output></label>
                 <input className={styles.range} type="range" aria-label="Отступ безопасной зоны" min="0" max="300" value={settings.safeZone} onChange={(event) => updateSettings({ safeZone: Number(event.target.value) })} style={rangeStyle((settings.safeZone / 300) * 100)} />
-              </div>}
-            </section>
-          </div> : <div className={styles.inspectorScroll}>
-            <section className={styles.settingSection}><div className={styles.settingTitle}><strong>Громкость</strong><output>{muted ? 0 : volume}%</output></div><input className={styles.range} aria-label="Громкость" type="range" min="0" max="100" value={muted ? 0 : volume} onChange={(event) => { setVolume(Number(event.target.value)); setMuted(false); }} style={rangeStyle(muted ? 0 : volume)} /><button type="button" className={`${styles.button} ${styles.buttonSecondary} ${styles.fullWidth}`} onClick={() => setMuted((value) => !value)}>{muted ? <Volume2 size={16} /> : <VolumeX size={16} />}{muted ? "Включить звук" : "Выключить звук"}</button></section>
-            <section className={styles.settingSection}><div className={styles.settingTitle}><strong>Скорость видео</strong><span>{speed}×</span></div><div className={`${styles.ratioOptions} ${styles.speedOptions}`}>{[0.5, 1, 1.5, 2].map((item) => <button type="button" key={item} className={speed === item ? styles.active : ""} onClick={() => setSpeed(item)}>{item}×</button>)}</div></section>
-            <section className={styles.settingSection}><div className={styles.audioClean}><Sparkles size={17} /><div><strong>Улучшение речи</strong><p>Автоматическая очистка звука будет доступна в следующих версиях редактора.</p></div></div></section>
-          </div>}
-          {rightTab === "visual" && <div className={styles.inspectorFooter}><button type="button" className={`${styles.button} ${styles.buttonPrimary} ${styles.fullWidth}`} disabled={saving} onClick={() => void saveSettings()}>{saving ? <Loader2 size={15} className={styles.spinning} /> : <Save size={15} />}{saving ? "Сохранение…" : "Сохранить и обновить превью"}</button></div>}
+            </section>}
+
+            {inspectorTab === "audio" && <><section className={styles.settingSection}><div className={styles.settingTitle}><strong>Громкость</strong><output>{muted ? 0 : volume}%</output></div><input className={styles.range} aria-label="Громкость" type="range" min="0" max="100" value={muted ? 0 : volume} onChange={(event) => { setVolume(Number(event.target.value)); setMuted(false); }} style={rangeStyle(muted ? 0 : volume)} /><button type="button" className={`${styles.button} ${styles.buttonSecondary} ${styles.fullWidth}`} onClick={() => setMuted((value) => !value)}>{muted ? <Volume2 size={16} /> : <VolumeX size={16} />}{muted ? "Включить звук" : "Выключить звук"}</button></section><section className={styles.settingSection}><div className={styles.settingTitle}><strong>Скорость видео</strong><span>{speed}×</span></div><div className={`${styles.ratioOptions} ${styles.speedOptions}`}>{[0.5, 1, 1.5, 2].map((item) => <button type="button" key={item} className={speed === item ? styles.active : ""} onClick={() => setSpeed(item)}>{item}×</button>)}</div></section><section className={styles.settingSection}><div className={styles.audioClean}><Sparkles size={17} /><div><strong>Улучшение речи</strong><p>Автоматическая очистка звука будет доступна в следующих версиях редактора.</p></div></div></section></>}
+          </div>
+          <nav className={styles.inspectorRail} aria-label="Разделы настроек">
+            {([ ["captions", Captions, "Субтитры"], ["crop", Crop, "Кадрирование"], ["audio", Volume2, "Звук"], ["branding", ImageIcon, "Брендинг"] ] as const).map(([tab, Icon, label]) => <button type="button" key={tab} className={`${styles.inspectorRailButton} ${inspectorTab === tab ? styles.active : ""}`} onClick={() => setInspectorTab(tab)} aria-label={label} aria-pressed={inspectorTab === tab}><Icon size={17} /><span>{label}</span></button>)}
+          </nav>
+          </div>
+          <div className={styles.inspectorFooter}><button type="button" className={`${styles.button} ${styles.buttonPrimary} ${styles.fullWidth}`} disabled={saving} onClick={() => void saveSettings()}>{saving ? <Loader2 size={15} className={styles.spinning} /> : <Save size={15} />}{saving ? "Сохранение…" : "Сохранить и обновить превью"}</button></div>
         </aside>
       </section>
 
