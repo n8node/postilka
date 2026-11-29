@@ -70,6 +70,10 @@ export type ShortsJob = {
 
 const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "/app/api/v1";
 
+function arrayOrEmpty<T>(value: unknown): T[] {
+  return Array.isArray(value) ? value as T[] : [];
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBase}${path}`, {
     ...init,
@@ -98,7 +102,10 @@ export function createShortsProject(input: {
 }
 
 export function listShortsProjects(limit = 20, offset = 0) {
-  return request<{ projects: ShortsProjectListItem[]; total: number }>(`/shorts/projects?limit=${limit}&offset=${offset}`);
+  return request<{ projects: ShortsProjectListItem[]; total: number }>(`/shorts/projects?limit=${limit}&offset=${offset}`).then((result) => ({
+    projects: arrayOrEmpty<ShortsProjectListItem>(result?.projects),
+    total: Number(result?.total ?? 0),
+  }));
 }
 
 export function getShortsAnalysisForFile(fileId: string) {
@@ -106,11 +113,19 @@ export function getShortsAnalysisForFile(fileId: string) {
 }
 
 export function getShortsSource(sourceId: string) {
-  return request<{ project: ShortsProject; clips: ShortsClip[]; edit_projects: ShortsProject[] }>(`/shorts/sources/${sourceId}`);
+  return request<{ project: ShortsProject; clips: ShortsClip[]; edit_projects: ShortsProject[] }>(`/shorts/sources/${sourceId}`).then((result) => ({
+    ...result,
+    clips: arrayOrEmpty<ShortsClip>(result?.clips),
+    edit_projects: arrayOrEmpty<ShortsProject>(result?.edit_projects),
+  }));
 }
 
 export function listShortsSources() {
-  return request<{ sources: ShortsProject[]; projects: ShortsProjectListItem[] }>("/shorts/sources");
+  return request<{ sources: ShortsProject[]; projects: ShortsProjectListItem[] }>("/shorts/sources").then((result) => ({
+    ...result,
+    sources: arrayOrEmpty<ShortsProject>(result?.sources),
+    projects: arrayOrEmpty<ShortsProjectListItem>(result?.projects),
+  }));
 }
 
 export function createShortsEditProject(sourceId: string, name?: string) {
@@ -152,7 +167,10 @@ export async function getShortsTranscriptResult(projectId: string): Promise<unkn
 }
 
 export function getShortsProject(id: string) {
-  return request<{ project: ShortsProject; clips: ShortsClip[] }>(`/shorts/projects/${id}`);
+  return request<{ project: ShortsProject; clips: ShortsClip[] }>(`/shorts/projects/${id}`).then((result) => ({
+    ...result,
+    clips: arrayOrEmpty<ShortsClip>(result?.clips),
+  }));
 }
 
 export function getShortsDraftDownloadUrl(clipId: string, editProjectId?: string) {

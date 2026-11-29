@@ -107,7 +107,10 @@ const inspectorWidthByViewport = { compact: 250, standard: 286, wide: 304 } as c
 function cropConfigForClip(clip: ShortsClip, ratio: Ratio): ShortsCropConfig {
   const config = clip.crop_config;
   if (!config) return { ...defaultCropConfig, aspect_ratio: ratio, keyframes: [{ ...defaultCropConfig.keyframes[0] }] };
-  return { ...config, aspect_ratio: ratio, keyframes: config.keyframes.map((keyframe) => ({ ...keyframe })) };
+  const keyframes = Array.isArray(config.keyframes) && config.keyframes.length > 0
+    ? config.keyframes
+    : defaultCropConfig.keyframes;
+  return { ...config, aspect_ratio: ratio, keyframes: keyframes.map((keyframe) => ({ ...keyframe })) };
 }
 
 function formatTime(value: number) {
@@ -124,7 +127,11 @@ function SceneThumbnail({ src, className }: { src?: string; className: string })
   return <video className={className} src={src} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} />;
 }
 
-export function ShortsEditorPanel({ clips, draftUrls, sourceUrl, initialSettings, onSaveSettings, onSaveCrop, onReorder, onOpenClips, onDeleteClip, timedWords = [] }: Props) {
+export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initialSettings, onSaveSettings, onSaveCrop, onReorder, onOpenClips, onDeleteClip, timedWords = [] }: Props) {
+  // Keep the editor usable when an old API response or a transient failed
+  // request contains no clips array. The API layer also normalizes this, but
+  // this boundary protects the interactive editor from malformed runtime data.
+  const clips = Array.isArray(rawClips) ? rawClips : [];
   const [leftTab, setLeftTab] = useState<LeftTab>("scenes");
   const [rightTab, setRightTab] = useState<RightTab>("visual");
   const [selectedClipId, setSelectedClipId] = useState(clips[0]?.id ?? "");

@@ -166,7 +166,9 @@ func (w *ShortsWorker) process(ctx context.Context, job repository.ClaimedShorts
 	if err != nil {
 		return fmt.Errorf("stage save_audio: %w", err)
 	}
-	key := fmt.Sprintf("workspaces/%s/shorts/%s/audio.mp3", job.WorkspaceID, project.ID)
+	// Keep every analysis artifact addressable independently. Re-running an
+	// analysis must not collide with the previous workspace_files row.
+	key := fmt.Sprintf("workspaces/%s/shorts/%s/audio-%d.mp3", job.WorkspaceID, project.ID, time.Now().UnixNano())
 	if err := w.storage.PutObjectFromFile(ctx, key, "audio/mpeg", audioPath); err != nil {
 		return fmt.Errorf("stage save_audio: %w", err)
 	}
@@ -343,7 +345,9 @@ func (w *ShortsWorker) processEditRerender(ctx context.Context, job repository.C
 			os.Remove(rendered)
 			return err
 		}
-		key := fmt.Sprintf("workspaces/%s/shorts/%s/drafts/%02d-rerender.mp4", job.WorkspaceID, project.ID, index)
+		// A rerender must never reuse a workspace_files.s3_key: the database
+		// deliberately keeps the old file row for history/cleanup.
+		key := fmt.Sprintf("workspaces/%s/shorts/%s/drafts/%02d-rerender-%d.mp4", job.WorkspaceID, project.ID, index, time.Now().UnixNano())
 		if err := w.storage.PutObjectFromFile(ctx, key, "video/mp4", rendered); err != nil {
 			os.Remove(rendered)
 			return err
@@ -492,7 +496,7 @@ func (w *ShortsWorker) processLegacyRerender(ctx context.Context, job repository
 			os.Remove(path)
 			return err
 		}
-		key := fmt.Sprintf("workspaces/%s/shorts/%s/drafts/%02d-rerender.mp4", job.WorkspaceID, project.ID, index)
+		key := fmt.Sprintf("workspaces/%s/shorts/%s/drafts/%02d-rerender-%d.mp4", job.WorkspaceID, project.ID, index, time.Now().UnixNano())
 		if err := w.storage.PutObjectFromFile(ctx, key, "video/mp4", path); err != nil {
 			os.Remove(path)
 			return err
@@ -555,7 +559,7 @@ func (w *ShortsWorker) renderDrafts(ctx context.Context, job repository.ClaimedS
 			os.Remove(path)
 			return statErr
 		}
-		key := fmt.Sprintf("workspaces/%s/shorts/%s/drafts/%02d.mp4", job.WorkspaceID, project.ID, index)
+		key := fmt.Sprintf("workspaces/%s/shorts/%s/drafts/%02d-%d.mp4", job.WorkspaceID, project.ID, index, time.Now().UnixNano())
 		if err := w.storage.PutObjectFromFile(ctx, key, "video/mp4", path); err != nil {
 			os.Remove(path)
 			return err

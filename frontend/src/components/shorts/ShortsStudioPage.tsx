@@ -201,7 +201,13 @@ export function ShortsStudioPage() {
         : null);
       setJob(projectJob);
       const requestedStep = new URLSearchParams(window.location.search).get("step") as ShortsWizardStep | null;
-      setActiveStep(requestedStep && ["projects", "creation", "processing", "clips", "editor", "export"].includes(requestedStep) ? requestedStep : projectJob && ["queued", "running"].includes(projectJob.status) ? "processing" : result.project.status === "completed" && result.clips.length > 0 ? "clips" : result.project.status === "analyzing" ? "processing" : "creation");
+      const validRequestedStep = requestedStep && ["projects", "creation", "processing", "clips", "editor", "export"].includes(requestedStep) ? requestedStep : null;
+      const activeProcessing = projectJob && ["queued", "running"].includes(projectJob.status);
+      const completed = result.project.status === "completed" || analysisSource?.status === "completed";
+      // Do not let an old ?step=processing URL mask a completed project after
+      // the user returns to it later. Explicit editor/clips/export navigation
+      // remains respected, while processing is derived from current state.
+      setActiveStep(activeProcessing ? "processing" : completed && validRequestedStep === "processing" ? "clips" : validRequestedStep ?? (completed && result.clips.length > 0 ? "clips" : result.project.status === "analyzing" ? "processing" : "creation"));
       window.history.replaceState(null, "", `/app/shorts?project=${encodeURIComponent(id)}`);
     } catch (error) {
       setJobMessage(error instanceof Error ? error.message : "Не удалось открыть проект");
