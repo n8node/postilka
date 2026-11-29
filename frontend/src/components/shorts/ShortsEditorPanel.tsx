@@ -450,6 +450,7 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
   }
 
   function handleTimelinePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    event.preventDefault();
     timelineDragRef.current = event.pointerId;
     event.currentTarget.setPointerCapture(event.pointerId);
     seekTimelineAt(event.clientX);
