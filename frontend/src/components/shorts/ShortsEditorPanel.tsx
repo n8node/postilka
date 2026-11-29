@@ -215,6 +215,10 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, wavef
     if (containing) return containing;
     return captionBlocks.find((block) => absoluteTime < block[0].start) ?? captionBlocks.at(-1)!;
   }, [captionBlocks, currentTime, selectedClip]);
+  const activeCaptionBlockIndex = useMemo(() => {
+    const active = activeCaptionBlock[0];
+    return active ? captionBlocks.findIndex((block) => block[0] === active) : -1;
+  }, [activeCaptionBlock, captionBlocks]);
   const activeWordIndex = useMemo(() => {
     const absoluteTime = (selectedClip?.start_seconds ?? 0) + currentTime;
     return activeCaptionBlock.findIndex((word) => absoluteTime >= word.start && absoluteTime < word.end);
@@ -229,6 +233,12 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, wavef
     }
     if (!segments.some((segment) => segment.clip.id === selectedClipId)) setSelectedClipId(segments[0].clip.id);
   }, [segments, selectedClipId]);
+
+  const transcriptBlockRefs = useRef<Array<HTMLDivElement | null>>([]);
+  useEffect(() => {
+    if (leftTab !== "captions" || activeCaptionBlockIndex < 0 || !playing) return;
+    transcriptBlockRefs.current[activeCaptionBlockIndex]?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [activeCaptionBlockIndex, leftTab, playing]);
 
   useEffect(() => {
     setPlaying(false);
@@ -650,8 +660,24 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, wavef
             <div className={styles.aiNote}><Sparkles size={16} /><div><strong>Подсказка AI</strong><p>Оценка выбранного фрагмента: {selectedClip.score.toFixed(2)}. Проверьте первые секунды — именно они удерживают внимание зрителя.</p></div></div>
           </div> : <div className={`${styles.panelContent} ${styles.captionsContent}`}>
             <label className={styles.searchField}><Search size={15} /><input placeholder="Найти в субтитрах" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-            <div className={styles.captionList}>
-              {filteredSegments.map((segment) => <button type="button" key={segment.clip.id} className={`${styles.captionItem} ${selectedClip.id === segment.clip.id ? styles.selected : ""}`} onClick={() => selectScene(segment.clip.id)}><span>{formatTime(segment.clip.start_seconds)} — {formatTime(segment.clip.end_seconds)}</span><p>{segment.clip.transcript_text || "Текст фрагмента не распознан"}</p></button>)}
+            <div className={styles.transcriptMeta}><strong>Расшифровка</strong><span>{captionBlocks.length ? `${captionBlocks.length} блоков` : "Таймкоды слов загружаются…"}</span></div>
+            <div className={styles.captionList} aria-label="Расшифровка с подсветкой слов">
+              {selectedClip && filteredSegments.some((segment) => segment.clip.id === selectedClip.id) && captionBlocks.map((block, blockIndex) => {
+                const isActiveBlock = blockIndex === activeCaptionBlockIndex;
+                return <div
+                  key={`${block[0].start}-${blockIndex}`}
+                  ref={(element) => { transcriptBlockRefs.current[blockIndex] = element; }}
+                  className={`${styles.transcriptBlock} ${isActiveBlock ? styles.transcriptBlockActive : ""}`}
+                  onClick={() => selectScene(selectedClip.id, Math.max(0, block[0].start - selectedClip.start_seconds))}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectScene(selectedClip.id, Math.max(0, block[0].start - selectedClip.start_seconds)); } }}
+                >
+                  <div className={styles.transcriptSpeaker}><span className={styles.transcriptSpeakerDot} /><strong>Говорящий</strong><time>{formatTime(block[0].start)}</time></div>
+                  <p className={styles.transcriptText}>{block.map((word, index) => <span key={`${word.start}-${index}`} className={isActiveBlock && index === activeWordIndex ? styles.currentTranscriptWord : isActiveBlock && index < activeWordIndex ? styles.spokenTranscriptWord : ""}>{word.word}</span>)}</p>
+                </div>;
+              })}
+              {!captionBlocks.length && selectedClip && <div className={styles.transcriptBlock}><div className={styles.transcriptSpeaker}><span className={styles.transcriptSpeakerDot} /><strong>Говорящий</strong><time>{formatTime(selectedClip.start_seconds)}</time></div><p className={styles.transcriptText}>{selectedClip.transcript_text || "Текст фрагмента не распознан"}</p></div>}
               {!filteredSegments.length && <div className={styles.emptyState}>Ничего не найдено</div>}
             </div>
             <button type="button" className={`${styles.button} ${styles.buttonSecondary} ${styles.fullWidth}`} onClick={onOpenClips}><Plus size={16} /> Изменить фрагменты</button>
