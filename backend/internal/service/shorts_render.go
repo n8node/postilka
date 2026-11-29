@@ -75,7 +75,7 @@ func NormalizeShortsSubtitleConfig(config ShortsSubtitleConfig) ShortsSubtitleCo
 	if config.WordsPerBlock < 1 || config.WordsPerBlock > 20 {
 		config.WordsPerBlock = 6
 	}
-	if config.Style != "classic" && config.Style != "bold" && config.Style != "minimal" {
+	if config.Style != "classic" && config.Style != "bold" && config.Style != "minimal" && config.Style != "karaoke" && config.Style != "neon" && config.Style != "pop" && config.Style != "outline" && config.Style != "gradient" {
 		config.Style = "classic"
 	}
 	if config.Position != "top" && config.Position != "center" && config.Position != "bottom" {
@@ -176,11 +176,30 @@ func formatFFmpegFloat(value float64) string {
 func BuildShortsASS(segments []ShortsTranscriptSegment, clipStart, clipEnd float64, config ShortsSubtitleConfig) string {
 	config = NormalizeShortsSubtitleConfig(config)
 	fontSize, bold, outline := config.FontSize, "-1", 3
+	primary := assColor(config.TextColor)
+	back := assColor(config.Background)
 	if config.Style == "minimal" {
 		bold, outline = "0", 2
 	}
 	if config.Style == "bold" {
 		fontSize, outline = 64, 4
+	}
+	switch config.Style {
+	case "karaoke":
+		primary = assColor("#F5D547")
+		bold, outline = "-1", 3
+	case "neon":
+		primary, back = assColor("#FEF08A"), assColor("#7E22CE")
+		bold, outline = "-1", 4
+	case "pop":
+		primary, back = assColor("#FFFFFF"), assColor("#F43F5E")
+		bold, outline = "-1", 5
+	case "outline":
+		primary, back = assColor("#FEFCE8"), assColor("#7C3AED")
+		bold, outline = "-1", 4
+	case "gradient":
+		primary, back = assColor("#FB7185"), assColor("#9333EA")
+		bold, outline = "-1", 3
 	}
 	alignment, marginV := 2, 180
 	if config.Position == "top" {
@@ -190,8 +209,6 @@ func BuildShortsASS(segments []ShortsTranscriptSegment, clipStart, clipEnd float
 	}
 	_ = marginV
 	var b strings.Builder
-	primary := assColor(config.TextColor)
-	back := assColor(config.Background)
 	b.WriteString(fmt.Sprintf("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,%d,%s,%s,&H00101010,%s,%s,0,0,0,100,100,0,0,1,%d,1,%d,70,70,%d,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n", fontSize, primary, primary, back, bold, outline, alignment, config.SafeZone))
 	for _, segment := range segments {
 		if len(segment.Words) > 0 {

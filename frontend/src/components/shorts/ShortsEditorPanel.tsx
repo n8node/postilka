@@ -63,7 +63,7 @@ type Props = {
 type Ratio = "9:16" | "1:1" | "16:9";
 type LeftTab = "scenes" | "captions";
 type InspectorTab = "captions" | "crop" | "audio" | "branding";
-type CaptionPreset = "accent" | "minimal" | "classic" | "karaoke";
+type CaptionPreset = "accent" | "minimal" | "classic" | "karaoke" | "neon" | "pop" | "outline" | "gradient";
 
 type SceneSegment = {
   clip: ShortsClip;
@@ -78,6 +78,10 @@ const captionPresets: Array<{ id: CaptionPreset; label: string }> = [
   { id: "minimal", label: "Минимум" },
   { id: "classic", label: "Классик" },
   { id: "karaoke", label: "Караоке" },
+  { id: "neon", label: "Неон" },
+  { id: "pop", label: "Поп" },
+  { id: "outline", label: "Контур" },
+  { id: "gradient", label: "Градиент" },
 ];
 
 const defaultSettings: ShortsEditorSettings = {
@@ -118,6 +122,12 @@ function rangeStyle(value: number): CSSProperties {
   return { "--range-progress": `${Math.max(0, Math.min(100, value))}%` } as CSSProperties;
 }
 
+function captionPresetFromStyle(style: string): CaptionPreset {
+  return ["accent", "minimal", "classic", "karaoke", "neon", "pop", "outline", "gradient"].includes(style)
+    ? style as CaptionPreset
+    : "accent";
+}
+
 function SceneThumbnail({ src, className }: { src?: string; className: string }) {
   if (!src) return <div className={`${className} ${styles.thumbnailEmpty}`}><Film size={15} /></div>;
   return <video className={className} src={src} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} />;
@@ -140,7 +150,7 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
   const [cropConfig, setCropConfig] = useState<ShortsCropConfig>(defaultCropConfig);
   const [cropDirty, setCropDirty] = useState(false);
   const [cropSaving, setCropSaving] = useState(false);
-  const [captionPreset, setCaptionPreset] = useState<CaptionPreset>(initialSettings.style === "minimal" ? "minimal" : initialSettings.style === "classic" ? "classic" : "accent");
+  const [captionPreset, setCaptionPreset] = useState<CaptionPreset>(captionPresetFromStyle(initialSettings.style));
   const [showCaptions, setShowCaptions] = useState(true);
   const [settings, setSettings] = useState<ShortsEditorSettings>({ ...initialSettings });
   const [scale, setScale] = useState(100);
@@ -750,7 +760,7 @@ export function ShortsEditorPanel({ clips: rawClips, draftUrls, sourceUrl, initi
             {inspectorTab === "captions" && <section className={styles.settingSection}>
               <div className={styles.settingTitle}><strong>Субтитры</strong><label className={styles.switchLabel}><input type="checkbox" checked={showCaptions} onChange={(event) => setShowCaptions(event.target.checked)} aria-label="Показывать субтитры" /><span className={styles.switch} /></label></div>
               <div className={styles.fieldLabel}>Стиль</div>
-              <div className={styles.presetGrid}>{captionPresets.map((preset) => <button type="button" key={preset.id} className={`${styles.captionPreset} ${styles[`sample${preset.id[0].toUpperCase()}${preset.id.slice(1)}`]} ${captionPreset === preset.id ? styles.active : ""}`} onClick={() => selectPreset(preset.id)}><span>Звоните <b>смело</b></span><small>{preset.label}</small></button>)}</div>
+              <div className={styles.presetGrid}>{captionPresets.map((preset) => <button type="button" key={preset.id} className={`${styles.captionPreset} ${styles[`sample${preset.id[0].toUpperCase()}${preset.id.slice(1)}`]} ${captionPreset === preset.id ? styles.active : ""}`} onClick={() => selectPreset(preset.id)}><span className={styles.captionSample}><i>Звоните</i> <b>смело</b></span><small>{preset.label}</small></button>)}</div>
               <label className={styles.rangeLabel}><span>Размер текста</span><output>{settings.fontSize}</output></label>
               <input className={styles.range} type="range" aria-label="Размер текста субтитров" min="36" max="76" value={settings.fontSize} onChange={(event) => updateSettings({ fontSize: Number(event.target.value) })} style={rangeStyle(((settings.fontSize - 36) / 40) * 100)} />
               <label className={styles.rangeLabel}><span>Слов в блоке</span><output>{settings.wordsPerBlock}</output></label>

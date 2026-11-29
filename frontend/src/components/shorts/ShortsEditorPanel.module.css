@@ -753,6 +753,37 @@
   font-weight: 700;
 }
 
+.videoSubtitle.presetNeon {
+  color: #fef08a;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-shadow: 0 0 5px #f43f5e, 0 0 14px #c026d3, 0 2px 4px var(--caption-background);
+}
+
+.videoSubtitle.presetPop {
+  color: #ffffff;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  text-shadow: 3px 3px 0 #f43f5e, -2px -2px 0 #22d3ee, 0 3px 6px var(--caption-background);
+}
+
+.videoSubtitle.presetOutline {
+  color: #fefce8;
+  font-weight: 900;
+  -webkit-text-stroke: 1px #7c3aed;
+  text-shadow: 0 0 8px #f97316, 0 2px 4px var(--caption-background);
+}
+
+.videoSubtitle.presetGradient {
+  color: #f9a8d4;
+  font-weight: 900;
+  background: linear-gradient(90deg, #facc15, #fb7185 48%, #c084fc);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 2px 5px rgba(76, 29, 149, 0.55);
+}
+
 .videoSubtitle.syncedSubtitle {
   display: block;
   -webkit-line-clamp: unset;
@@ -771,6 +802,31 @@
 .videoSubtitle .currentCaptionWord {
   color: #f5d547;
   text-shadow: 0 0 8px rgba(245, 213, 71, 0.65), 0 2px 4px var(--caption-background);
+}
+
+.videoSubtitle.presetNeon .spokenCaptionWord,
+.videoSubtitle.presetNeon .currentCaptionWord {
+  color: #fef08a;
+  text-shadow: 0 0 7px #f43f5e, 0 0 16px #c026d3;
+}
+
+.videoSubtitle.presetPop .spokenCaptionWord,
+.videoSubtitle.presetPop .currentCaptionWord {
+  color: #ffffff;
+  text-shadow: 3px 3px 0 #f43f5e, -2px -2px 0 #22d3ee, 0 3px 6px var(--caption-background);
+}
+
+.videoSubtitle.presetOutline .spokenCaptionWord,
+.videoSubtitle.presetOutline .currentCaptionWord {
+  color: #fefce8;
+  text-shadow: 0 0 8px #f97316, 0 2px 4px var(--caption-background);
+}
+
+.videoSubtitle.presetGradient .spokenCaptionWord,
+.videoSubtitle.presetGradient .currentCaptionWord {
+  color: #fb7185;
+  -webkit-text-fill-color: #fb7185;
+  text-shadow: 0 2px 5px rgba(76, 29, 149, 0.55);
 }
 
 .centerPlay {
@@ -1305,6 +1361,81 @@
 
 .captionPreset.sampleKaraoke > span {
   color: #f5d547;
+}
+
+.captionSample {
+  position: relative;
+}
+
+.captionSample i,
+.captionSample b {
+  display: inline-block;
+  font-style: normal;
+}
+
+.captionSample i {
+  animation: captionSampleWord 3.6s ease-in-out infinite;
+}
+
+.captionSample b {
+  animation: captionSampleWord 3.6s ease-in-out 1.8s infinite;
+}
+
+.captionPreset.sampleNeon {
+  background: linear-gradient(135deg, #312e81, #be185d) !important;
+}
+
+.captionPreset.sampleNeon .captionSample {
+  color: #fef08a;
+  text-shadow: 0 0 5px #f43f5e, 0 0 10px #c026d3;
+}
+
+.captionPreset.samplePop {
+  background: linear-gradient(135deg, #cffafe, #fbcfe8) !important;
+}
+
+.captionPreset.samplePop .captionSample {
+  color: #ffffff;
+  text-shadow: 2px 2px 0 #f43f5e, -1px -1px 0 #06b6d4;
+}
+
+.captionPreset.sampleOutline {
+  background: linear-gradient(135deg, #ffedd5, #ede9fe) !important;
+}
+
+.captionPreset.sampleOutline .captionSample {
+  color: #fffdf5;
+  -webkit-text-stroke: 0.8px #7c3aed;
+  text-shadow: 0 0 5px #f97316;
+}
+
+.captionPreset.sampleGradient {
+  background: linear-gradient(135deg, #fef3c7, #fbcfe8 52%, #ddd6fe) !important;
+}
+
+.captionPreset.sampleGradient .captionSample {
+  background: linear-gradient(90deg, #eab308, #f43f5e 48%, #9333ea);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+@keyframes captionSampleWord {
+  0%, 38%, 100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  48%, 68% {
+    transform: scale(1.12) translateY(-1px);
+    filter: brightness(1.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .captionSample i,
+  .captionSample b {
+    animation: none;
+  }
 }
 
 .compactSection {
