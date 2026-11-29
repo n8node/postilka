@@ -1809,6 +1809,14 @@
   background: #e5f7ee;
 }
 
+.audioClipLoading {
+  opacity: 0.55;
+}
+
+.audioClipReady {
+  background: #dcf5e9;
+}
+
 .audioClip i {
   display: block;
   min-width: 1px;
@@ -1816,6 +1824,7 @@
   flex: 1;
   border-radius: 1px;
   background: #4dae83;
+  transition: height 0.18s ease;
 }
 
 .captionsTrack {
