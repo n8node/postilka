@@ -1821,6 +1821,12 @@
   font-size: 13px;
 }
 
+.inspectorPanel .audioVolumeSection .range {
+  display: block;
+  width: 100%;
+  margin: 3px 0 14px;
+}
+
 .inspectorPanel .settingTitle strong {
   font-size: 15px;
 }
